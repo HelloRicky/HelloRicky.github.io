@@ -1,584 +1,79 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://rz-clipboard.ricky-zheng2.workers.dev/v1/note https://rz-clipboard.ricky-zheng2.workers.dev/v1/setup; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
-  <script>
-    // Remove the invitation and any cache-busting query before rendering the page.
-    function takeInvite() {
-      const hash = location.hash;
-      if (!hash.startsWith('#setup=')) return null;
-      history.replaceState(null, '', '/clipboard/');
-      return /^#setup=([A-Za-z0-9_-]{32})$/.exec(hash)?.[1] || '';
-    }
-    let initialInvite = takeInvite();
-  </script>
+  <meta name="theme-color" content="#ffffff">
+  <meta name="color-scheme" content="light">
+  <script>function takeInvite(){const e=location.hash;return e.startsWith("#setup=")?(history.replaceState(null,"","/clipboard/"),/^#setup=([A-Za-z0-9_-]{32})$/.exec(e)?.[1]||""):null}let initialInvite=takeInvite();const themeKey="clipboard.theme.v1";function applyTheme(e){const t="dark"===e,o=t?"dark":"light";document.documentElement.dataset.theme=o,document.querySelector('meta[name="color-scheme"]').content=o,document.querySelector('meta[name="theme-color"]').content=t?"#080c10":"#ffffff";const a=document.getElementById("themeToggle");a&&(a.title=t?"Switch to light mode":"Switch to dark mode",a.setAttribute("aria-label",a.title))}try{applyTheme(localStorage.getItem(themeKey))}catch{applyTheme("light")}</script>
   <meta name="robots" content="noindex,nofollow,noarchive">
-  <meta name="theme-color" content="#080c10">
   <link rel="icon" href="data:,">
-  <title>Clipboard · 剪贴板</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --amber: #f0a500;
-      --muted: #a3b2c3;
-      --border: #2a3b4e;
-      background: #080c10;
-      color: #eef2f7;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-    * { box-sizing: border-box; }
-    [hidden] { display: none !important; }
-    body {
-      margin: 0;
-      height: 100vh;
-      height: 100dvh;
-      padding: clamp(1rem, 4vw, 2rem);
-      display: flex;
-    }
-    main {
-      margin: auto;
-      width: min(100%, 48rem);
-      height: min(100%, 42rem);
-      min-height: 15rem;
-      display: flex;
-      flex-direction: column;
-      gap: clamp(1rem, 3vw, 1.5rem);
-    }
-    main.locked {
-      width: min(100%, 24rem);
-      height: auto;
-      min-height: 0;
-    }
-    header, footer {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: .75rem;
-      font-size: .875rem;
-      color: var(--muted);
-    }
-    h1 {
-      display: flex;
-      align-items: center;
-      gap: .45em;
-      margin: 0;
-      font-size: clamp(1.25rem, 4vw, 1.65rem);
-      font-weight: 600;
-      color: #eef2f7;
-    }
-    svg { color: var(--amber); flex: none; }
-    #unlockPanel, #setupPanel {
-      display: grid;
-      gap: 1rem;
-      font-size: .925rem;
-      line-height: 1.6;
-    }
-    #hint, #setupHint { margin: 0; color: var(--muted); }
-    #useLogin { background: transparent; color: var(--muted); font: inherit; }
-    input {
-      width: 100%;
-      min-width: 0;
-      border: 1px solid var(--border);
-      border-radius: .65rem;
-      background: #111820;
-      color: inherit;
-      font: 1rem system-ui, -apple-system, sans-serif;
-      padding: .9rem 1rem;
-    }
-    #status { color: #ffca78; font-size: .875rem; margin: 0; }
-    #status:empty { display: none; }
-    .editor {
-      --inset: clamp(1rem, 4vw, 1.65rem);
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-height: 0;
-      background: #111820;
-      border: 1px solid var(--border);
-      border-radius: 1rem;
-    }
-    .editor:focus-within { border-color: #4dd9e0; }
-    textarea {
-      flex: 1;
-      min-height: 0;
-      width: 100%;
-      margin: var(--inset) 0;
-      padding: 0 var(--inset);
-      border: 0;
-      outline: none;
-      resize: none;
-      background: transparent;
-      color: inherit;
-      caret-color: var(--amber);
-      font: 1.125rem/1.7 system-ui, -apple-system, sans-serif;
-    }
-    textarea::placeholder { color: #8799ad; opacity: 1; }
-    footer {
-      margin: 0 var(--inset);
-      padding: .9rem 0;
-      border-top: 1px solid var(--border);
-    }
-    .countdown, .actions { display: flex; gap: .5rem; align-items: center; }
-    #timer { font-variant-numeric: tabular-nums; }
-    button {
-      flex: none;
-      min-height: 2.875rem;
-      min-width: 4.5rem;
-      padding: .5rem .85rem;
-      border: 0;
-      border-radius: .65rem;
-      background: var(--amber);
-      color: #080c10;
-      font: 600 1rem system-ui, -apple-system, sans-serif;
-      cursor: pointer;
-      touch-action: manipulation;
-    }
-    #lock {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: .35rem;
-      color: var(--muted);
-      font: inherit;
-      padding: 0;
-      background: transparent;
-    }
-    #lock svg { color: inherit; }
-    #copy { background: #233244; color: #eef2f7; }
-    button:disabled { opacity: .55; cursor: default; }
-    button:enabled:active { filter: brightness(1.2); }
-    button:focus-visible, input:focus { outline: 2px solid #4dd9e0; outline-offset: 3px; }
-    @media (max-width: 25rem) {
-      footer { font-size: .8125rem; gap: .45rem; }
-      .countdown, .actions { gap: .35rem; }
-      button { min-width: 3.5rem; padding-inline: .45rem; font-size: .9375rem; }
-    }
-  </style>
+  <title>Clipboard</title>
+  <style>:root{color-scheme:light;--page:#ffffff;--surface:#ffffff;--text:#152130;--muted:#536274;--placeholder:#627185;--border:#8290a1;--divider:#d6dfe8;--secondary:#e9eef4;--status:#8a5100;--accent:#a66100;--focus:#00767e;--track:#ced8e3;--amber:#f0a500;--on-amber:#080c10;background:var(--page);color:var(--text);font-family:system-ui,-apple-system,sans-serif}:root[data-theme=dark]{color-scheme:dark;--page:#080c10;--surface:#111820;--text:#eef2f7;--muted:#a3b2c3;--placeholder:#93a5b9;--border:#5e7083;--divider:#334357;--secondary:#233244;--status:#ffca78;--accent:var(--amber);--focus:#4dd9e0;--track:#415267}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;height:100vh;height:100dvh;padding:clamp(1rem,4vw,2rem);display:flex}main{margin:auto;width:min(100%,48rem);height:min(100%,42rem);min-height:15rem;display:flex;flex-direction:column;gap:clamp(1rem,3vw,1.5rem)}main.locked{width:min(100%,24rem);height:auto;min-height:0}footer,header{display:flex;align-items:center;justify-content:space-between;gap:.75rem;font-size:.875rem;color:var(--muted)}h1{display:flex;align-items:center;gap:.45em;margin:0;font-size:clamp(1.25rem, 4vw, 1.65rem);font-weight:600;color:var(--text)}svg{color:var(--accent);flex:none}#setupPanel,#unlockPanel{display:grid;gap:1rem;font-size:.925rem;line-height:1.6}#hint,#setupHint{margin:0;color:var(--muted);text-wrap:balance}#useLogin{background:0 0;color:var(--muted);font:inherit}input{width:100%;min-width:0;border:1px solid var(--border);border-radius:.65rem;background:var(--surface);color:inherit;font:1rem system-ui,-apple-system,sans-serif;padding:.9rem 1rem}input:-webkit-autofill{-webkit-text-fill-color:var(--text);box-shadow:0 0 0 1000px var(--surface) inset}input:autofill{color:var(--text);box-shadow:0 0 0 1000px var(--surface) inset}#status{color:var(--status);font-size:.875rem;margin:0}#status:empty{display:none}.editor{--inset:clamp(1rem, 4vw, 1.65rem);flex:1;display:flex;flex-direction:column;min-height:0;background:var(--surface);border:1px solid var(--border);border-radius:1rem}.editor:focus-within{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus)}textarea{flex:1;min-height:0;width:100%;margin:var(--inset) 0;padding:0 var(--inset);border:0;outline:0;resize:none;background:0 0;color:inherit;font:1.125rem/1.7 system-ui,-apple-system,sans-serif}input,textarea{caret-color:var(--accent)}input::placeholder,textarea::placeholder{color:var(--placeholder);opacity:1}footer{margin:0 var(--inset);padding:.9rem 0;border-top:1px solid var(--divider)}.actions,.countdown{display:flex;gap:.5rem;align-items:center}#timer{font-variant-numeric:tabular-nums}button{flex:none;min-height:2.875rem;min-width:4.5rem;padding:.5rem .85rem;border:0;border-radius:.65rem;background:var(--amber);color:var(--on-amber);font:600 1rem system-ui,-apple-system,sans-serif;cursor:pointer;touch-action:manipulation}.tools{display:flex;align-items:center;gap:.25rem}.tools button{display:flex;align-items:center;justify-content:center;gap:.35rem;min-width:44px;min-height:44px;padding:0 .4rem;background:0 0;color:var(--muted);font:inherit}.tools svg{color:inherit}#themeToggle{width:44px;height:44px;color:var(--text);border-radius:50%}.sun{color:var(--accent);stroke:currentColor}[data-theme=dark] .moon,[data-theme=light] .sun{display:none}@media (hover:hover){#useLogin:hover,.tools button:hover{background:var(--secondary)}}#copy{background:var(--secondary);color:var(--text)}button:disabled{opacity:.65;cursor:default}button:enabled:active{filter:brightness(.9)}button:focus-visible,input:focus{outline:2px solid var(--focus);outline-offset:3px}@media (max-width:25rem){footer{font-size:.8125rem;gap:.45rem}.actions,.countdown{gap:.35rem}button{min-width:3.5rem;padding-inline:.45rem;font-size:.9375rem}}@media (max-width:22rem){.actions button{font-size:.875rem;padding-inline:.35rem}}@media (max-height:28rem) and (min-width:30rem){body{padding-block:.5rem}main{gap:.5rem}main.locked{width:min(100%,28rem)}#setupPanel,#unlockPanel{gap:.625rem}#setupPanel{grid-template-columns:1fr auto}#setupHint,#setupPanel input{grid-column:1/-1}.editor{--inset:1rem}footer{padding-block:.5rem}}</style>
 </head>
 <body>
   <main class="locked" hidden>
     <header>
-      <h1 lang="en">
+      <h1>
         <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
           <rect x="8" y="2" width="8" height="5" rx="1.5"/>
           <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 12h8M8 16h5"/>
         </svg>
         Clipboard
       </h1>
-      <button id="lock" type="button" hidden aria-label="锁定并清除本机登录状态">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-          <rect x="4" y="10" width="16" height="12" rx="3"/>
-          <path d="M7 10V7a5 5 0 0 1 10 0v3"/>
-        </svg>
-        锁定
-      </button>
+      <div class="tools">
+        <button id="lock" type="button" hidden aria-label="Lock and forget this browser">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <rect x="4" y="10" width="16" height="12" rx="3"/>
+            <path d="M7 10V7a5 5 0 0 1 10 0v3"/>
+          </svg>
+          Lock
+        </button>
+        <button id="themeToggle" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+            <path class="moon" d="M20.8 14.4A9.2 9.2 0 0 1 9.6 3.2a9.1 9.1 0 1 0 11.2 11.2Z"/>
+            <g class="sun">
+              <circle cx="12" cy="12" r="4.1"/>
+              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/>
+            </g>
+          </svg>
+        </button>
+      </div>
     </header>
     <section id="unlockPanel">
-      <p id="hint">仅在可信设备上解锁。浏览器会记住登录状态。</p>
-      <input id="code" type="password" aria-label="口令" aria-describedby="hint" placeholder="输入口令" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-      <button id="unlock" type="button" disabled>解锁</button>
+      <p id="hint">This browser will remember you. Only unlock on a device you trust.</p>
+      <input id="code" type="password" aria-label="Passphrase" aria-describedby="hint" placeholder="Enter your passphrase" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button id="unlock" type="button" disabled="disabled">Unlock</button>
     </section>
     <section id="setupPanel" hidden>
-      <p id="setupHint">设置 8 至 128 个字符的口令，可使用中文。<br>请仅在可信设备上设置。</p>
-      <input id="newCode" type="password" aria-label="新口令" aria-describedby="setupHint" placeholder="输入新口令" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
-      <input id="confirmCode" type="password" aria-label="确认口令" placeholder="确认口令" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
-      <button id="setup" type="button">设置并打开</button>
-      <button id="useLogin" type="button">返回解锁</button>
+      <p id="setupHint">Choose a passphrase with 8 to 128 characters. Use a device you trust.</p>
+      <input id="newCode" type="password" aria-label="New passphrase" aria-describedby="setupHint" placeholder="Enter a new passphrase" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
+      <input id="confirmCode" type="password" aria-label="Confirm passphrase" placeholder="Confirm passphrase" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button id="setup" type="button">Set passphrase and open</button>
+      <button id="useLogin" type="button">Back to unlock</button>
     </section>
     <p id="status" role="status"></p>
     <div class="editor" id="editor" hidden>
-      <textarea id="note" aria-label="剪贴板内容" aria-describedby="timer" placeholder="在这里输入或粘贴文字…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" writingsuggestions="false" disabled></textarea>
+      <textarea id="note" aria-label="Clipboard text" aria-describedby="timer" placeholder="Type or paste text here…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" writingsuggestions="false" disabled="disabled"></textarea>
       <footer>
         <div class="countdown">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true">
-            <circle cx="12" cy="12" r="9.55" stroke="#415267"/>
+            <circle cx="12" cy="12" r="9.55" stroke="var(--track)"/>
             <circle id="arc" cx="12" cy="12" r="9.55" stroke="currentColor" stroke-dasharray="60" transform="rotate(-90 12 12)"/>
             <path id="hands" d="M12 6.5V12l3.5 2" stroke="currentColor" stroke-linecap="round"/>
           </svg>
-          <span id="timer" role="timer">保存后 60 秒清空</span>
+          <span id="timer" role="timer">Save for 60s</span>
         </div>
         <div class="actions">
-          <button id="copy" type="button" disabled>复制</button>
-          <button id="save" type="button" disabled>保存</button>
+          <button id="copy" type="button" disabled="disabled">Copy</button>
+          <button id="save" type="button" disabled="disabled">Save</button>
         </div>
       </footer>
     </div>
   </main>
-  <noscript>请启用 JavaScript 使用剪贴板。</noscript>
-  <script type="module">
-    const endpoint = 'https://rz-clipboard.ricky-zheng2.workers.dev/v1/note';
-    const setupEndpoint = 'https://rz-clipboard.ricky-zheng2.workers.dev/v1/setup';
-    const storageKey = 'clipboard.key.v2';
-    const legacyKey = 'clipboard.code.v1';
-    const salt = Uint8Array.from('d1d09325455fa69df3e7fbda9f0dfc80'.match(/../g), pair => parseInt(pair, 16));
-    const maxBytes = 32768;
-    const utf8 = new TextEncoder();
-    const byId = id => document.getElementById(id);
-    const code = byId('code');
-    const unlock = byId('unlock');
-    const newCode = byId('newCode');
-    const confirmCode = byId('confirmCode');
-    const setup = byId('setup');
-    const useLogin = byId('useLogin');
-    const lock = byId('lock');
-    const note = byId('note');
-    const copy = byId('copy');
-    const save = byId('save');
-    const timer = byId('timer');
-    const status = byId('status');
-    const idleText = timer.textContent;
-
-    let invite;
-    let access;
-    let pending;
-    let revision = 0;
-    let deadline;
-    let tick;
-    let copyFeedback;
-
-    function hex(buffer) {
-      return Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
-    }
-
-    async function deriveRoot(passphrase) {
-      const input = await crypto.subtle.importKey(
-        'raw', utf8.encode(passphrase), 'PBKDF2', false, ['deriveBits']
-      );
-      const bits = await crypto.subtle.deriveBits(
-        { name: 'PBKDF2', hash: 'SHA-256', iterations: 600_000, salt }, input, 256
-      );
-      return hex(bits);
-    }
-
-    // The server sees only the authentication digest and an encrypted payload.
-    async function deriveAccess(rootHex) {
-      const hash = prefix => crypto.subtle.digest('SHA-256', utf8.encode(prefix + rootHex));
-      const auth = hex(await hash('clipboard-auth-v2:'));
-      const key = await crypto.subtle.importKey(
-        'raw', await hash('clipboard-data-v2:'), 'AES-GCM', false, ['encrypt', 'decrypt']
-      );
-      return { auth, key };
-    }
-
-    async function encrypt(key, text) {
-      const bytes = utf8.encode(text);
-      if (bytes.length > maxBytes) throw new Error('413');
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes);
-      const packed = new Uint8Array(iv.length + encrypted.byteLength);
-      packed.set(iv);
-      packed.set(new Uint8Array(encrypted), iv.length);
-      return btoa(String.fromCharCode(...packed));
-    }
-
-    async function decrypt(key, value) {
-      if (typeof value !== 'string' || value.length > 43728) throw new Error('invalid');
-      const packed = Uint8Array.from(atob(value), char => char.charCodeAt(0));
-      const iv = packed.subarray(0, 12);
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, packed.subarray(12));
-      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(plain);
-    }
-
-    async function send(url, auth, signal, body) {
-      const headers = { Authorization: 'Bearer ' + auth };
-      if (body) headers['Content-Type'] = 'application/json';
-      const response = await fetch(url, {
-        method: body ? 'PUT' : 'GET', headers, signal,
-        body: body ? JSON.stringify(body) : undefined,
-        mode: 'cors', cache: 'no-store', credentials: 'omit',
-        redirect: 'error', referrerPolicy: 'no-referrer'
-      });
-      if (!response.ok) throw new Error(String(response.status));
-      return response;
-    }
-
-    async function request(auth, signal, value) {
-      const start = Date.now();
-      const elapsed = performance.now();
-      const response = await send(endpoint, auth, signal, value ? { value } : undefined);
-      const data = await response.json();
-      if (!Number.isSafeInteger(data.now) || !Number.isSafeInteger(data.expiresAt)) {
-        throw new Error('invalid');
-      }
-      // Use the server's clock difference. Count network time against the lifetime.
-      const ttl = Math.min(60_000, data.expiresAt - data.now);
-      return { value: data.value, until: { wall: start + ttl, elapsed: elapsed + ttl } };
-    }
-
-    function remember(rootHex) {
-      try {
-        if (rootHex) localStorage.setItem(storageKey, rootHex);
-        else localStorage.removeItem(storageKey);
-        localStorage.removeItem(legacyKey);
-      } catch {
-        status.textContent = rootHex ? '浏览器无法记住登录状态。' : '请在浏览器设置中清除此站点的数据。';
-      }
-    }
-
-    function remembered() {
-      try {
-        localStorage.removeItem(legacyKey);
-        const rootHex = localStorage.getItem(storageKey);
-        return /^[0-9a-f]{64}$/.test(rootHex || '') ? rootHex : null;
-      } catch {
-        return null;
-      }
-    }
-
-    function controls() {
-      const empty = !note.value.trim();
-      copy.disabled = empty;
-      save.disabled = empty || !!pending;
-      save.textContent = pending && access ? '保存中' : '保存';
-      code.disabled = !!pending;
-      unlock.disabled = !!pending;
-      unlock.textContent = pending ? '读取中…' : '解锁';
-      newCode.disabled = confirmCode.disabled = setup.disabled = useLogin.disabled = !!pending;
-      setup.textContent = pending ? '设置中…' : '设置并打开';
-    }
-
-    function stopTimer(message = idleText) {
-      clearTimeout(tick);
-      deadline = null;
-      timer.textContent = message;
-      byId('arc').setAttribute('stroke-dashoffset', 0);
-      byId('hands').style.display = '';
-    }
-
-    function edit(message) {
-      revision++;
-      stopTimer(message);
-      clearTimeout(copyFeedback);
-      copy.textContent = '复制';
-      status.textContent = '';
-      controls();
-    }
-
-    function refresh() {
-      if (!deadline) return;
-      clearTimeout(tick);
-      const left = Math.min(deadline.wall - Date.now(), deadline.elapsed - performance.now());
-      if (left <= 0) {
-        note.value = '';
-        edit('已自动清空');
-        return;
-      }
-      const seconds = Math.ceil(left / 1000);
-      timer.textContent = seconds + ' 秒后清空';
-      byId('arc').setAttribute('stroke-dashoffset', 60 - seconds);
-      byId('hands').style.display = 'none';
-      tick = setTimeout(refresh, Math.ceil(left - (seconds - 1) * 1000));
-    }
-
-    function showEditor(visible) {
-      invite = null;
-      newCode.value = '';
-      confirmCode.value = '';
-      byId('setupPanel').hidden = true;
-      document.querySelector('main').classList.toggle('locked', !visible);
-      byId('unlockPanel').hidden = visible;
-      byId('editor').hidden = !visible;
-      note.disabled = !visible;
-      lock.hidden = !visible;
-    }
-
-    function closeEditor() {
-      pending?.abort();
-      pending = null;
-      access = null;
-      note.value = '';
-      code.value = '';
-      showEditor(false);
-      edit();
-    }
-
-    // One request at a time. Locking invalidates even an already completed response.
-    async function run(action) {
-      if (pending) return;
-      const controller = new AbortController();
-      pending = controller;
-      const timeout = setTimeout(() => controller.abort(), 12000);
-      status.textContent = '';
-      controls();
-      try {
-        await action(controller.signal);
-      } catch (error) {
-        if (pending !== controller) return;
-        if (invite && (error.message === '403' || error.message === '409')) {
-          closeEditor();
-          status.textContent = error.message === '409'
-            ? '口令已经设置，请直接解锁。'
-            : '设置链接无效或已过期。已有口令可直接解锁。';
-          return;
-        }
-        const messages = {
-          401: access ? '口令已失效，请复制草稿后重新解锁。' : '口令不正确，请重试。',
-          413: '文字过长，请缩短至 32 KB 以内。',
-          429: access ? '操作太频繁，请稍后重试。' : '尝试次数过多，请等一分钟再试。',
-          503: '服务暂时不可用，请稍后重试。',
-          invalid: '无法读取此内容，请重新打开。'
-        };
-        const fallback = invite ? '设置结果未确认，请返回解锁，试试刚才的口令。'
-          : access ? '保存未确认，请检查网络后重试。' : '读取失败，请检查网络后重试。';
-        status.textContent = messages[error.message] || fallback;
-        if (error.message === '401') remember(null);
-      } finally {
-        clearTimeout(timeout);
-        if (pending === controller) {
-          pending = null;
-          controls();
-        }
-      }
-    }
-
-    function validPassphrase(passphrase, cachedRoot) {
-      const length = Array.from(passphrase).length;
-      if (!cachedRoot && (length < 8 || length > 128)) {
-        status.textContent = '请输入 8 至 128 个字符的口令。';
-        return false;
-      }
-      if (!crypto.subtle) {
-        status.textContent = '请使用 HTTPS 打开剪贴板。';
-        return false;
-      }
-      return true;
-    }
-
-    function createPassphrase() {
-      const passphrase = newCode.value.normalize('NFC').trim();
-      if (!invite || !validPassphrase(passphrase)) return;
-      if (passphrase !== confirmCode.value.normalize('NFC').trim()) {
-        status.textContent = '两次输入的口令不一致。';
-        return;
-      }
-      run(async signal => {
-        const rootHex = await deriveRoot(passphrase);
-        const session = await deriveAccess(rootHex);
-        if (signal.aborted) return;
-        const response = await send(setupEndpoint, session.auth, signal, { invite });
-        if (response.status !== 204) throw new Error('unconfirmed');
-        if (signal.aborted) return;
-        access = session;
-        showEditor(true);
-        status.textContent = '口令已设置。';
-        remember(rootHex);
-      });
-    }
-
-    function openEditor() {
-      if (invite) return;
-      const passphrase = code.value.normalize('NFC').trim();
-      const cachedRoot = passphrase ? null : remembered();
-      if (!validPassphrase(passphrase, cachedRoot)) return;
-      run(async signal => {
-        const rootHex = cachedRoot || await deriveRoot(passphrase);
-        if (signal.aborted) return;
-        const session = await deriveAccess(rootHex);
-        const { value, until } = await request(session.auth, signal);
-        const text = value === null ? '' : await decrypt(session.key, value);
-        if (signal.aborted) return;
-        access = session;
-        code.value = '';
-        remember(rootHex);
-        note.value = text;
-        if (text) {
-          deadline = until;
-          refresh();
-        }
-        showEditor(true);
-      });
-    }
-
-    setup.addEventListener('click', createPassphrase);
-    useLogin.addEventListener('click', closeEditor);
-    newCode.addEventListener('keydown', event => {
-      if (event.key === 'Enter' && !event.isComposing) confirmCode.focus();
-    });
-    confirmCode.addEventListener('keydown', event => {
-      if (event.key === 'Enter' && !event.isComposing) createPassphrase();
-    });
-    unlock.addEventListener('click', openEditor);
-    code.addEventListener('keydown', event => {
-      if (event.key === 'Enter' && !event.isComposing) openEditor();
-    });
-    lock.addEventListener('click', () => {
-      closeEditor();
-      remember(null);
-    });
-    note.addEventListener('input', () => edit());
-    save.addEventListener('click', () => {
-      refresh();
-      if (!access || !note.value.trim()) return;
-      const current = revision;
-      const { auth, key } = access;
-      run(async signal => {
-        const value = await encrypt(key, note.value);
-        const { until } = await request(auth, signal, value);
-        // Edits made during a save belong to the next draft.
-        if (signal.aborted || revision !== current) return;
-        deadline = until;
-        refresh();
-      });
-    });
-    copy.addEventListener('click', async () => {
-      refresh();
-      if (!note.value) return;
-      const current = revision;
-      try {
-        await navigator.clipboard.writeText(note.value);
-        if (revision !== current) return;
-        copy.textContent = '已复制';
-        clearTimeout(copyFeedback);
-        copyFeedback = setTimeout(() => { copy.textContent = '复制'; }, 1500);
-      } catch {
-        if (revision === current) status.textContent = '复制失败，请选中文字后手动复制。';
-      }
-    });
-
-    document.addEventListener('visibilitychange', refresh);
-    window.addEventListener('focus', refresh);
-    window.addEventListener('storage', event => {
-      if (event.key === storageKey || event.key === null) closeEditor();
-    });
-    window.addEventListener('pagehide', closeEditor);
-
-    function openPage(token) {
-      closeEditor();
-      const cached = remembered();
-      if (token) {
-        invite = token;
-        byId('unlockPanel').hidden = true;
-        byId('setupPanel').hidden = false;
-      } else if (token === '') {
-        status.textContent = '设置链接无效。已有口令可直接解锁。';
-      } else if (cached) {
-        openEditor();
-      }
-      document.querySelector('main').hidden = false;
-    }
-
-    // Static hosting cannot set frame-ancestors through a meta tag.
-    window.addEventListener('pageshow', () => {
-      if (window.self === window.top) openPage(initialInvite);
-      initialInvite = null;
-    });
-    window.addEventListener('hashchange', () => {
-      const token = takeInvite();
-      if (token !== null && window.self === window.top) openPage(token);
-    });
-
-    // On iOS the keyboard can cover part of the CSS viewport.
-    const viewport = window.visualViewport;
-    if (viewport) {
-      function fitKeyboard() {
-        if (viewport.scale === 1) document.body.style.height = viewport.height + 'px';
-      }
-      viewport.addEventListener('resize', fitKeyboard);
-      fitKeyboard();
-    }
-  </script>
+  <noscript>Enable JavaScript to use Clipboard.</noscript>
+  <script type="module">const endpoint="https://rz-clipboard.ricky-zheng2.workers.dev/v1/note",setupEndpoint="https://rz-clipboard.ricky-zheng2.workers.dev/v1/setup",storageKey="clipboard.key.v2",legacyKey="clipboard.code.v1",salt=Uint8Array.from("d1d09325455fa69df3e7fbda9f0dfc80".match(/../g),e=>parseInt(e,16)),maxBytes=32768,utf8=new TextEncoder,byId=e=>document.getElementById(e),code=byId("code"),unlock=byId("unlock"),newCode=byId("newCode"),confirmCode=byId("confirmCode"),setup=byId("setup"),useLogin=byId("useLogin"),lock=byId("lock"),note=byId("note"),copy=byId("copy"),save=byId("save"),timer=byId("timer"),status=byId("status"),idleText=timer.textContent;let invite,access,pending;applyTheme(document.documentElement.dataset.theme),byId("themeToggle").addEventListener("click",()=>{const e="dark"===document.documentElement.dataset.theme?"light":"dark";applyTheme(e);try{localStorage.setItem(themeKey,e)}catch{}});let deadline,tick,copyFeedback,revision=0;function hex(e){return Array.from(new Uint8Array(e),e=>e.toString(16).padStart(2,"0")).join("")}async function deriveRoot(e){const t=await crypto.subtle.importKey("raw",utf8.encode(e),"PBKDF2",!1,["deriveBits"]);return hex(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",iterations:6e5,salt:salt},t,256))}async function deriveAccess(e){const t=t=>crypto.subtle.digest("SHA-256",utf8.encode(t+e));return{auth:hex(await t("clipboard-auth-v2:")),key:await crypto.subtle.importKey("raw",await t("clipboard-data-v2:"),"AES-GCM",!1,["encrypt","decrypt"])}}async function encrypt(e,t){const n=utf8.encode(t);if(n.length>32768)throw new Error("413");const o=crypto.getRandomValues(new Uint8Array(12)),a=await crypto.subtle.encrypt({name:"AES-GCM",iv:o},e,n),r=new Uint8Array(o.length+a.byteLength);return r.set(o),r.set(new Uint8Array(a),o.length),btoa(String.fromCharCode(...r))}async function decrypt(e,t){if("string"!=typeof t||t.length>43728)throw new Error("invalid");const n=Uint8Array.from(atob(t),e=>e.charCodeAt(0)),o=n.subarray(0,12),a=await crypto.subtle.decrypt({name:"AES-GCM",iv:o},e,n.subarray(12));return new TextDecoder("utf-8",{fatal:!0,ignoreBOM:!0}).decode(a)}async function send(e,t,n,o){const a={Authorization:"Bearer "+t};o&&(a["Content-Type"]="application/json");const r=await fetch(e,{method:o?"PUT":"GET",headers:a,signal:n,body:o?JSON.stringify(o):void 0,mode:"cors",cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});if(!r.ok)throw new Error(String(r.status));return r}async function request(e,t,n){const o=Date.now(),a=performance.now(),r=await send(endpoint,e,t,n?{value:n}:void 0),i=await r.json();if(!Number.isSafeInteger(i.now)||!Number.isSafeInteger(i.expiresAt))throw new Error("invalid");const s=Math.min(6e4,i.expiresAt-i.now);return{value:i.value,until:{wall:o+s,elapsed:a+s}}}function remember(e){try{e?localStorage.setItem(storageKey,e):localStorage.removeItem(storageKey),localStorage.removeItem(legacyKey)}catch{status.textContent=e?"This browser cannot remember you.":"Clear this site’s data in your browser settings."}}function remembered(){try{localStorage.removeItem(legacyKey);const e=localStorage.getItem(storageKey);return/^[0-9a-f]{64}$/.test(e||"")?e:null}catch{return null}}function controls(){const e=!note.value.trim();copy.disabled=e,save.disabled=e||!!pending,save.textContent=pending&&access?"Saving…":"Save",code.disabled=!!pending,unlock.disabled=!!pending,unlock.textContent=pending?"Unlocking…":"Unlock",newCode.disabled=confirmCode.disabled=setup.disabled=useLogin.disabled=!!pending,setup.textContent=pending?"Setting up…":"Set passphrase and open"}function stopTimer(e=idleText){clearTimeout(tick),deadline=null,timer.textContent=e,byId("arc").setAttribute("stroke-dashoffset",0),byId("hands").style.display=""}function edit(e){revision++,stopTimer(e),clearTimeout(copyFeedback),copy.textContent="Copy",status.textContent="",controls()}function refresh(){if(!deadline)return;clearTimeout(tick);const e=Math.min(deadline.wall-Date.now(),deadline.elapsed-performance.now());if(e<=0)return note.value="",void edit("Cleared");const t=Math.ceil(e/1e3);timer.textContent="Clears in "+t+"s",byId("arc").setAttribute("stroke-dashoffset",60-t),byId("hands").style.display="none",tick=setTimeout(refresh,Math.ceil(e-1e3*(t-1)))}function showEditor(e){invite=null,newCode.value="",confirmCode.value="",byId("setupPanel").hidden=!0,document.querySelector("main").classList.toggle("locked",!e),byId("unlockPanel").hidden=e,byId("editor").hidden=!e,note.disabled=!e,lock.hidden=!e}function closeEditor(){pending?.abort(),pending=null,access=null,note.value="",code.value="",showEditor(!1),edit()}async function run(e){if(pending)return;const t=new AbortController;pending=t;const n=setTimeout(()=>t.abort(),12e3);status.textContent="",controls();try{await e(t.signal)}catch(e){if(pending!==t)return;if(invite&&("403"===e.message||"409"===e.message))return closeEditor(),void(status.textContent="409"===e.message?"A passphrase is already set. Use it to unlock.":"This link is invalid or expired. If you have a passphrase, use it to unlock.");const n={401:access?"Your passphrase is no longer valid. Copy your draft, then lock and unlock again.":"Incorrect passphrase. Try again.",413:"Text is too long. The limit is 32 KB.",429:access?"Please wait a moment before saving again.":"Too many attempts. Try again in a minute.",503:"Clipboard is temporarily unavailable. Try again later.",invalid:"Could not read this text. Reopen Clipboard."},o=invite?"Setup was not confirmed. Go back and try unlocking with your new passphrase.":access?"Save was not confirmed. Check your connection and try again.":"Could not load Clipboard. Check your connection and try again.";status.textContent=n[e.message]||o,"401"===e.message&&remember(null)}finally{clearTimeout(n),pending===t&&(pending=null,controls())}}function validPassphrase(e,t){const n=Array.from(e).length;return!t&&(n<8||n>128)?(status.textContent="Enter a passphrase with 8 to 128 characters.",!1):!!crypto.subtle||(status.textContent="Open Clipboard over HTTPS.",!1)}function createPassphrase(){const e=newCode.value.normalize("NFC").trim();invite&&validPassphrase(e)&&(e===confirmCode.value.normalize("NFC").trim()?run(async t=>{const n=await deriveRoot(e),o=await deriveAccess(n);if(t.aborted)return;if(204!==(await send(setupEndpoint,o.auth,t,{invite:invite})).status)throw new Error("unconfirmed");t.aborted||(access=o,showEditor(!0),status.textContent="Passphrase set.",remember(n))}):status.textContent="The passphrases do not match.")}function openEditor(){if(invite)return;const e=code.value.normalize("NFC").trim(),t=e?null:remembered();validPassphrase(e,t)&&run(async n=>{const o=t||await deriveRoot(e);if(n.aborted)return;const a=await deriveAccess(o),{value:r,until:i}=await request(a.auth,n),s=null===r?"":await decrypt(a.key,r);n.aborted||(access=a,code.value="",remember(o),note.value=s,s&&(deadline=i,refresh()),showEditor(!0))})}function openPage(e){closeEditor();const t=remembered();e?(invite=e,byId("unlockPanel").hidden=!0,byId("setupPanel").hidden=!1):""===e?status.textContent="Invalid setup link. If you have a passphrase, use it to unlock.":t&&openEditor(),document.querySelector("main").hidden=!1}setup.addEventListener("click",createPassphrase),useLogin.addEventListener("click",closeEditor),newCode.addEventListener("keydown",e=>{"Enter"!==e.key||e.isComposing||confirmCode.focus()}),confirmCode.addEventListener("keydown",e=>{"Enter"!==e.key||e.isComposing||createPassphrase()}),unlock.addEventListener("click",openEditor),code.addEventListener("keydown",e=>{"Enter"!==e.key||e.isComposing||openEditor()}),lock.addEventListener("click",()=>{closeEditor(),remember(null)}),note.addEventListener("input",()=>edit()),save.addEventListener("click",()=>{if(refresh(),!access||!note.value.trim())return;const e=revision,{auth:t,key:n}=access;run(async o=>{const a=await encrypt(n,note.value),{until:r}=await request(t,o,a);o.aborted||revision!==e||(deadline=r,refresh())})}),copy.addEventListener("click",async()=>{if(refresh(),!note.value)return;const e=revision;try{if(await navigator.clipboard.writeText(note.value),revision!==e)return;copy.textContent="Copied",clearTimeout(copyFeedback),copyFeedback=setTimeout(()=>{copy.textContent="Copy"},1500)}catch{revision===e&&(status.textContent="Could not copy. Select the text and copy it manually.")}}),document.addEventListener("visibilitychange",refresh),window.addEventListener("focus",refresh),window.addEventListener("storage",e=>{e.key===themeKey&&applyTheme(e.newValue),e.key!==storageKey&&null!==e.key||closeEditor()}),window.addEventListener("pagehide",closeEditor),window.addEventListener("pageshow",()=>{window.self===window.top&&openPage(initialInvite),initialInvite=null}),window.addEventListener("hashchange",()=>{const e=takeInvite();null!==e&&window.self===window.top&&openPage(e)});const viewport=window.visualViewport;if(viewport){function fitKeyboard(){1===viewport.scale&&(document.body.style.height=viewport.height+"px")}viewport.addEventListener("resize",fitKeyboard),fitKeyboard()}</script>
 </body>
 </html>
