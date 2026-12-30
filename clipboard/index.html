@@ -1,0 +1,459 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://rz-clipboard.ricky-zheng2.workers.dev/v1/note; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="theme-color" content="#080c10">
+  <link rel="icon" href="data:,">
+  <title>Clipboard · 剪贴板</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --amber: #f0a500;
+      --muted: #a3b2c3;
+      --border: #2a3b4e;
+      background: #080c10;
+      color: #eef2f7;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      height: 100vh;
+      height: 100dvh;
+      padding: clamp(1rem, 4vw, 2rem);
+      display: flex;
+    }
+    main {
+      margin: auto;
+      width: min(100%, 48rem);
+      height: min(100%, 42rem);
+      min-height: 15rem;
+      display: flex;
+      flex-direction: column;
+      gap: clamp(1rem, 3vw, 1.5rem);
+    }
+    main.locked {
+      width: min(100%, 24rem);
+      height: auto;
+      min-height: 0;
+    }
+    header, footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem;
+      font-size: .875rem;
+      color: var(--muted);
+    }
+    h1 {
+      display: flex;
+      align-items: center;
+      gap: .45em;
+      margin: 0;
+      font-size: clamp(1.25rem, 4vw, 1.65rem);
+      font-weight: 600;
+      color: #eef2f7;
+    }
+    svg { color: var(--amber); flex: none; }
+    #unlockPanel {
+      display: grid;
+      gap: 1rem;
+      font-size: .925rem;
+      line-height: 1.6;
+    }
+    #hint { margin: 0; color: var(--muted); }
+    #code {
+      width: 100%;
+      min-width: 0;
+      border: 1px solid var(--border);
+      border-radius: .65rem;
+      background: #111820;
+      color: inherit;
+      font: 1rem system-ui, -apple-system, sans-serif;
+      padding: .9rem 1rem;
+    }
+    #status { color: #ffca78; font-size: .875rem; margin: 0; }
+    #status:empty { display: none; }
+    .editor {
+      --inset: clamp(1rem, 4vw, 1.65rem);
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: #111820;
+      border: 1px solid var(--border);
+      border-radius: 1rem;
+    }
+    .editor:focus-within { border-color: #4dd9e0; }
+    textarea {
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      margin: var(--inset) 0;
+      padding: 0 var(--inset);
+      border: 0;
+      outline: none;
+      resize: none;
+      background: transparent;
+      color: inherit;
+      caret-color: var(--amber);
+      font: 1.125rem/1.7 system-ui, -apple-system, sans-serif;
+    }
+    textarea::placeholder { color: #8799ad; opacity: 1; }
+    footer {
+      margin: 0 var(--inset);
+      padding: .9rem 0;
+      border-top: 1px solid var(--border);
+    }
+    .countdown, .actions { display: flex; gap: .5rem; align-items: center; }
+    #timer { font-variant-numeric: tabular-nums; }
+    button {
+      flex: none;
+      min-height: 2.875rem;
+      min-width: 4.5rem;
+      padding: .5rem .85rem;
+      border: 0;
+      border-radius: .65rem;
+      background: var(--amber);
+      color: #080c10;
+      font: 600 1rem system-ui, -apple-system, sans-serif;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+    #lock {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: .35rem;
+      color: var(--muted);
+      font: inherit;
+      padding: 0;
+      background: transparent;
+    }
+    #lock svg { color: inherit; }
+    #copy { background: #233244; color: #eef2f7; }
+    button:disabled { opacity: .55; cursor: default; }
+    button:enabled:active { filter: brightness(1.2); }
+    button:focus-visible, #code:focus { outline: 2px solid #4dd9e0; outline-offset: 3px; }
+    @media (max-width: 25rem) {
+      footer { font-size: .8125rem; gap: .45rem; }
+      .countdown, .actions { gap: .35rem; }
+      button { min-width: 3.5rem; padding-inline: .45rem; font-size: .9375rem; }
+    }
+  </style>
+</head>
+<body>
+  <main class="locked">
+    <header>
+      <h1 lang="en">
+        <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+          <rect x="8" y="2" width="8" height="5" rx="1.5"/>
+          <path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2M8 12h8M8 16h5"/>
+        </svg>
+        Clipboard
+      </h1>
+      <button id="lock" type="button" hidden aria-label="锁定并忘记私密码">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <rect x="4" y="10" width="16" height="12" rx="3"/>
+          <path d="M7 10V7a5 5 0 0 1 10 0v3"/>
+        </svg>
+        锁定
+      </button>
+    </header>
+    <section id="unlockPanel">
+      <p id="hint">输入私密码，在你的设备间传递文字。<br>此浏览器会记住私密码，请仅在可信设备上解锁。</p>
+      <input id="code" type="password" aria-label="私密码" aria-describedby="hint" placeholder="输入私密码" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button id="unlock" type="button" disabled>解锁</button>
+    </section>
+    <p id="status" role="status"></p>
+    <div class="editor" id="editor" hidden>
+      <textarea id="note" aria-label="剪贴板内容" aria-describedby="timer" placeholder="在这里输入或粘贴文字…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" writingsuggestions="false" disabled></textarea>
+      <footer>
+        <div class="countdown">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke-width="2" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.55" stroke="#415267"/>
+            <circle id="arc" cx="12" cy="12" r="9.55" stroke="currentColor" stroke-dasharray="60" transform="rotate(-90 12 12)"/>
+            <path id="hands" d="M12 6.5V12l3.5 2" stroke="currentColor" stroke-linecap="round"/>
+          </svg>
+          <span id="timer" role="timer">保存后 60 秒清空</span>
+        </div>
+        <div class="actions">
+          <button id="copy" type="button" disabled>复制</button>
+          <button id="save" type="button" disabled>保存</button>
+        </div>
+      </footer>
+    </div>
+    <noscript>请启用 JavaScript 使用剪贴板。</noscript>
+  </main>
+  <script type="module">
+    const endpoint = 'https://rz-clipboard.ricky-zheng2.workers.dev/v1/note';
+    const storageKey = 'clipboard.code.v1';
+    const maxBytes = 32768;
+    const utf8 = new TextEncoder();
+    const byId = id => document.getElementById(id);
+    const code = byId('code');
+    const unlock = byId('unlock');
+    const lock = byId('lock');
+    const note = byId('note');
+    const copy = byId('copy');
+    const save = byId('save');
+    const timer = byId('timer');
+    const status = byId('status');
+    const idleText = timer.textContent;
+
+    let access;
+    let pending;
+    let revision = 0;
+    let deadline;
+    let tick;
+    let copyFeedback;
+
+    // The server sees only the authentication digest and an encrypted payload.
+    async function deriveAccess(secret) {
+      const hash = prefix => crypto.subtle.digest('SHA-256', utf8.encode(prefix + secret));
+      const digest = new Uint8Array(await hash('clipboard-auth-v1:'));
+      const auth = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+      const key = await crypto.subtle.importKey(
+        'raw', await hash('clipboard-data-v1:'), 'AES-GCM', false, ['encrypt', 'decrypt']
+      );
+      return { auth, key };
+    }
+
+    async function encrypt(key, text) {
+      const bytes = utf8.encode(text);
+      if (bytes.length > maxBytes) throw new Error('413');
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, bytes);
+      const packed = new Uint8Array(iv.length + encrypted.byteLength);
+      packed.set(iv);
+      packed.set(new Uint8Array(encrypted), iv.length);
+      return btoa(String.fromCharCode(...packed));
+    }
+
+    async function decrypt(key, value) {
+      if (typeof value !== 'string' || value.length > 43728) throw new Error('invalid');
+      const packed = Uint8Array.from(atob(value), char => char.charCodeAt(0));
+      const iv = packed.subarray(0, 12);
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, packed.subarray(12));
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(plain);
+    }
+
+    async function request(auth, signal, value) {
+      const headers = { Authorization: 'Bearer ' + auth };
+      if (value) headers['Content-Type'] = 'application/json';
+      const start = Date.now();
+      const elapsed = performance.now();
+      const response = await fetch(endpoint, {
+        method: value ? 'PUT' : 'GET', headers, signal,
+        body: value ? JSON.stringify({ value }) : undefined,
+        mode: 'cors', cache: 'no-store', credentials: 'omit',
+        redirect: 'error', referrerPolicy: 'no-referrer'
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const data = await response.json();
+      if (!Number.isSafeInteger(data.now) || !Number.isSafeInteger(data.expiresAt)) {
+        throw new Error('invalid');
+      }
+      // Use the server's clock difference. Count network time against the lifetime.
+      const ttl = Math.min(60_000, data.expiresAt - data.now);
+      return { value: data.value, until: { wall: start + ttl, elapsed: elapsed + ttl } };
+    }
+
+    function remember(secret) {
+      try {
+        if (secret) localStorage.setItem(storageKey, secret);
+        else localStorage.removeItem(storageKey);
+      } catch {
+        status.textContent = secret ? '浏览器无法记住私密码。' : '请在浏览器设置中清除此站点的数据。';
+      }
+    }
+
+    function remembered() {
+      try { return localStorage.getItem(storageKey); }
+      catch { return null; }
+    }
+
+    function controls() {
+      const empty = !note.value.trim();
+      copy.disabled = empty;
+      save.disabled = empty || !!pending;
+      save.textContent = pending && access ? '保存中' : '保存';
+      code.disabled = !!pending;
+      unlock.disabled = !!pending;
+      unlock.textContent = pending ? '读取中…' : '解锁';
+    }
+
+    function stopTimer(message = idleText) {
+      clearTimeout(tick);
+      deadline = null;
+      timer.textContent = message;
+      byId('arc').setAttribute('stroke-dashoffset', 0);
+      byId('hands').style.display = '';
+    }
+
+    function edit(message) {
+      revision++;
+      stopTimer(message);
+      clearTimeout(copyFeedback);
+      copy.textContent = '复制';
+      status.textContent = '';
+      controls();
+    }
+
+    function refresh() {
+      if (!deadline) return;
+      clearTimeout(tick);
+      const left = Math.min(deadline.wall - Date.now(), deadline.elapsed - performance.now());
+      if (left <= 0) {
+        note.value = '';
+        edit('已自动清空');
+        return;
+      }
+      const seconds = Math.ceil(left / 1000);
+      timer.textContent = seconds + ' 秒后清空';
+      byId('arc').setAttribute('stroke-dashoffset', 60 - seconds);
+      byId('hands').style.display = 'none';
+      tick = setTimeout(refresh, Math.ceil(left - (seconds - 1) * 1000));
+    }
+
+    function showEditor(visible) {
+      document.querySelector('main').classList.toggle('locked', !visible);
+      byId('unlockPanel').hidden = visible;
+      byId('editor').hidden = !visible;
+      note.disabled = !visible;
+      lock.hidden = !visible;
+    }
+
+    function closeEditor() {
+      pending?.abort();
+      pending = null;
+      access = null;
+      note.value = '';
+      code.value = '';
+      showEditor(false);
+      edit();
+    }
+
+    // One request at a time. Locking invalidates even an already completed response.
+    async function run(action) {
+      if (pending) return;
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = setTimeout(() => controller.abort(), 12000);
+      status.textContent = '';
+      controls();
+      try {
+        await action(controller.signal);
+      } catch (error) {
+        if (pending !== controller) return;
+        const messages = {
+          401: access ? '私密码已失效，请复制草稿后重新解锁。' : '私密码不正确，请重试。',
+          413: '文字过长，请缩短至 32 KB 以内。',
+          429: '操作太频繁，请稍后重试。',
+          503: '服务暂时不可用，请稍后重试。',
+          invalid: '无法读取此内容，请重新打开。'
+        };
+        status.textContent = messages[error.message] ||
+          (access ? '保存未确认，请检查网络后重试。' : '读取失败，请检查网络后重试。');
+        if (error.message === '401') remember(null);
+      } finally {
+        clearTimeout(timeout);
+        if (pending === controller) {
+          pending = null;
+          controls();
+        }
+      }
+    }
+
+    function openEditor() {
+      const secret = code.value.trim() || remembered();
+      if (!/^[A-Za-z0-9_-]{32}$/.test(secret || '')) {
+        status.textContent = '请输入 32 位私密码。';
+        return;
+      }
+      if (!crypto.subtle) {
+        status.textContent = '请使用 HTTPS 打开剪贴板。';
+        return;
+      }
+      run(async signal => {
+        const session = await deriveAccess(secret);
+        const { value, until } = await request(session.auth, signal);
+        const text = value === null ? '' : await decrypt(session.key, value);
+        if (signal.aborted) return;
+        access = session;
+        code.value = '';
+        remember(secret);
+        note.value = text;
+        if (text) {
+          deadline = until;
+          refresh();
+        }
+        showEditor(true);
+      });
+    }
+
+    unlock.addEventListener('click', openEditor);
+    code.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing) openEditor();
+    });
+    lock.addEventListener('click', () => {
+      closeEditor();
+      remember(null);
+    });
+    note.addEventListener('input', () => edit());
+    save.addEventListener('click', () => {
+      refresh();
+      if (!access || !note.value.trim()) return;
+      const current = revision;
+      const { auth, key } = access;
+      run(async signal => {
+        const value = await encrypt(key, note.value);
+        const { until } = await request(auth, signal, value);
+        // Edits made during a save belong to the next draft.
+        if (signal.aborted || revision !== current) return;
+        deadline = until;
+        refresh();
+      });
+    });
+    copy.addEventListener('click', async () => {
+      refresh();
+      if (!note.value) return;
+      const current = revision;
+      try {
+        await navigator.clipboard.writeText(note.value);
+        if (revision !== current) return;
+        copy.textContent = '已复制';
+        clearTimeout(copyFeedback);
+        copyFeedback = setTimeout(() => { copy.textContent = '复制'; }, 1500);
+      } catch {
+        if (revision === current) status.textContent = '复制失败，请选中文字后手动复制。';
+      }
+    });
+
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('storage', event => {
+      if (event.key === storageKey || event.key === null) closeEditor();
+    });
+    window.addEventListener('pagehide', closeEditor);
+    window.addEventListener('pageshow', () => {
+      closeEditor();
+      if (remembered()) openEditor();
+    });
+
+    // On iOS the keyboard can cover part of the CSS viewport.
+    const viewport = window.visualViewport;
+    if (viewport) {
+      function fitKeyboard() {
+        if (viewport.scale === 1) document.body.style.height = viewport.height + 'px';
+      }
+      viewport.addEventListener('resize', fitKeyboard);
+      fitKeyboard();
+    }
+  </script>
+</body>
+</html>
