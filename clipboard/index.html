@@ -3,7 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://rz-clipboard.ricky-zheng2.workers.dev/v1/note; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://rz-clipboard.ricky-zheng2.workers.dev/v1/note https://rz-clipboard.ricky-zheng2.workers.dev/v1/setup; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <script>
+    // Remove the invitation and any cache-busting query before rendering the page.
+    function takeInvite() {
+      const hash = location.hash;
+      if (!hash.startsWith('#setup=')) return null;
+      history.replaceState(null, '', '/clipboard/');
+      return /^#setup=([A-Za-z0-9_-]{32})$/.exec(hash)?.[1] || '';
+    }
+    let initialInvite = takeInvite();
+  </script>
   <meta name="robots" content="noindex,nofollow,noarchive">
   <meta name="theme-color" content="#080c10">
   <link rel="icon" href="data:,">
@@ -59,14 +70,15 @@
       color: #eef2f7;
     }
     svg { color: var(--amber); flex: none; }
-    #unlockPanel {
+    #unlockPanel, #setupPanel {
       display: grid;
       gap: 1rem;
       font-size: .925rem;
       line-height: 1.6;
     }
-    #hint { margin: 0; color: var(--muted); }
-    #code {
+    #hint, #setupHint { margin: 0; color: var(--muted); }
+    #useLogin { background: transparent; color: var(--muted); font: inherit; }
+    input {
       width: 100%;
       min-width: 0;
       border: 1px solid var(--border);
@@ -138,7 +150,7 @@
     #copy { background: #233244; color: #eef2f7; }
     button:disabled { opacity: .55; cursor: default; }
     button:enabled:active { filter: brightness(1.2); }
-    button:focus-visible, #code:focus { outline: 2px solid #4dd9e0; outline-offset: 3px; }
+    button:focus-visible, input:focus { outline: 2px solid #4dd9e0; outline-offset: 3px; }
     @media (max-width: 25rem) {
       footer { font-size: .8125rem; gap: .45rem; }
       .countdown, .actions { gap: .35rem; }
@@ -147,7 +159,7 @@
   </style>
 </head>
 <body>
-  <main class="locked">
+  <main class="locked" hidden>
     <header>
       <h1 lang="en">
         <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
@@ -169,6 +181,13 @@
       <input id="code" type="password" aria-label="口令" aria-describedby="hint" placeholder="输入口令" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
       <button id="unlock" type="button" disabled>解锁</button>
     </section>
+    <section id="setupPanel" hidden>
+      <p id="setupHint">设置 8 至 128 个字符的口令，可使用中文。<br>请仅在可信设备上设置。</p>
+      <input id="newCode" type="password" aria-label="新口令" aria-describedby="setupHint" placeholder="输入新口令" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="next">
+      <input id="confirmCode" type="password" aria-label="确认口令" placeholder="确认口令" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <button id="setup" type="button">设置并打开</button>
+      <button id="useLogin" type="button">返回解锁</button>
+    </section>
     <p id="status" role="status"></p>
     <div class="editor" id="editor" hidden>
       <textarea id="note" aria-label="剪贴板内容" aria-describedby="timer" placeholder="在这里输入或粘贴文字…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" writingsuggestions="false" disabled></textarea>
@@ -187,10 +206,11 @@
         </div>
       </footer>
     </div>
-    <noscript>请启用 JavaScript 使用剪贴板。</noscript>
   </main>
+  <noscript>请启用 JavaScript 使用剪贴板。</noscript>
   <script type="module">
     const endpoint = 'https://rz-clipboard.ricky-zheng2.workers.dev/v1/note';
+    const setupEndpoint = 'https://rz-clipboard.ricky-zheng2.workers.dev/v1/setup';
     const storageKey = 'clipboard.key.v2';
     const legacyKey = 'clipboard.code.v1';
     const salt = Uint8Array.from('d1d09325455fa69df3e7fbda9f0dfc80'.match(/../g), pair => parseInt(pair, 16));
@@ -199,6 +219,10 @@
     const byId = id => document.getElementById(id);
     const code = byId('code');
     const unlock = byId('unlock');
+    const newCode = byId('newCode');
+    const confirmCode = byId('confirmCode');
+    const setup = byId('setup');
+    const useLogin = byId('useLogin');
     const lock = byId('lock');
     const note = byId('note');
     const copy = byId('copy');
@@ -207,6 +231,7 @@
     const status = byId('status');
     const idleText = timer.textContent;
 
+    let invite;
     let access;
     let pending;
     let revision = 0;
@@ -257,18 +282,23 @@
       return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(plain);
     }
 
-    async function request(auth, signal, value) {
+    async function send(url, auth, signal, body) {
       const headers = { Authorization: 'Bearer ' + auth };
-      if (value) headers['Content-Type'] = 'application/json';
-      const start = Date.now();
-      const elapsed = performance.now();
-      const response = await fetch(endpoint, {
-        method: value ? 'PUT' : 'GET', headers, signal,
-        body: value ? JSON.stringify({ value }) : undefined,
+      if (body) headers['Content-Type'] = 'application/json';
+      const response = await fetch(url, {
+        method: body ? 'PUT' : 'GET', headers, signal,
+        body: body ? JSON.stringify(body) : undefined,
         mode: 'cors', cache: 'no-store', credentials: 'omit',
         redirect: 'error', referrerPolicy: 'no-referrer'
       });
       if (!response.ok) throw new Error(String(response.status));
+      return response;
+    }
+
+    async function request(auth, signal, value) {
+      const start = Date.now();
+      const elapsed = performance.now();
+      const response = await send(endpoint, auth, signal, value ? { value } : undefined);
       const data = await response.json();
       if (!Number.isSafeInteger(data.now) || !Number.isSafeInteger(data.expiresAt)) {
         throw new Error('invalid');
@@ -306,6 +336,8 @@
       code.disabled = !!pending;
       unlock.disabled = !!pending;
       unlock.textContent = pending ? '读取中…' : '解锁';
+      newCode.disabled = confirmCode.disabled = setup.disabled = useLogin.disabled = !!pending;
+      setup.textContent = pending ? '设置中…' : '设置并打开';
     }
 
     function stopTimer(message = idleText) {
@@ -342,6 +374,10 @@
     }
 
     function showEditor(visible) {
+      invite = null;
+      newCode.value = '';
+      confirmCode.value = '';
+      byId('setupPanel').hidden = true;
       document.querySelector('main').classList.toggle('locked', !visible);
       byId('unlockPanel').hidden = visible;
       byId('editor').hidden = !visible;
@@ -371,6 +407,13 @@
         await action(controller.signal);
       } catch (error) {
         if (pending !== controller) return;
+        if (invite && (error.message === '403' || error.message === '409')) {
+          closeEditor();
+          status.textContent = error.message === '409'
+            ? '口令已经设置，请直接解锁。'
+            : '设置链接无效或已过期。已有口令可直接解锁。';
+          return;
+        }
         const messages = {
           401: access ? '口令已失效，请复制草稿后重新解锁。' : '口令不正确，请重试。',
           413: '文字过长，请缩短至 32 KB 以内。',
@@ -378,8 +421,9 @@
           503: '服务暂时不可用，请稍后重试。',
           invalid: '无法读取此内容，请重新打开。'
         };
-        status.textContent = messages[error.message] ||
-          (access ? '保存未确认，请检查网络后重试。' : '读取失败，请检查网络后重试。');
+        const fallback = invite ? '设置结果未确认，请返回解锁，试试刚才的口令。'
+          : access ? '保存未确认，请检查网络后重试。' : '读取失败，请检查网络后重试。';
+        status.textContent = messages[error.message] || fallback;
         if (error.message === '401') remember(null);
       } finally {
         clearTimeout(timeout);
@@ -390,18 +434,45 @@
       }
     }
 
-    function openEditor() {
-      const passphrase = code.value.normalize('NFC').trim();
-      const cachedRoot = passphrase ? null : remembered();
+    function validPassphrase(passphrase, cachedRoot) {
       const length = Array.from(passphrase).length;
       if (!cachedRoot && (length < 8 || length > 128)) {
         status.textContent = '请输入 8 至 128 个字符的口令。';
-        return;
+        return false;
       }
       if (!crypto.subtle) {
         status.textContent = '请使用 HTTPS 打开剪贴板。';
+        return false;
+      }
+      return true;
+    }
+
+    function createPassphrase() {
+      const passphrase = newCode.value.normalize('NFC').trim();
+      if (!invite || !validPassphrase(passphrase)) return;
+      if (passphrase !== confirmCode.value.normalize('NFC').trim()) {
+        status.textContent = '两次输入的口令不一致。';
         return;
       }
+      run(async signal => {
+        const rootHex = await deriveRoot(passphrase);
+        const session = await deriveAccess(rootHex);
+        if (signal.aborted) return;
+        const response = await send(setupEndpoint, session.auth, signal, { invite });
+        if (response.status !== 204) throw new Error('unconfirmed');
+        if (signal.aborted) return;
+        access = session;
+        showEditor(true);
+        status.textContent = '口令已设置。';
+        remember(rootHex);
+      });
+    }
+
+    function openEditor() {
+      if (invite) return;
+      const passphrase = code.value.normalize('NFC').trim();
+      const cachedRoot = passphrase ? null : remembered();
+      if (!validPassphrase(passphrase, cachedRoot)) return;
       run(async signal => {
         const rootHex = cachedRoot || await deriveRoot(passphrase);
         if (signal.aborted) return;
@@ -421,6 +492,14 @@
       });
     }
 
+    setup.addEventListener('click', createPassphrase);
+    useLogin.addEventListener('click', closeEditor);
+    newCode.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing) confirmCode.focus();
+    });
+    confirmCode.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.isComposing) createPassphrase();
+    });
     unlock.addEventListener('click', openEditor);
     code.addEventListener('keydown', event => {
       if (event.key === 'Enter' && !event.isComposing) openEditor();
@@ -465,9 +544,30 @@
       if (event.key === storageKey || event.key === null) closeEditor();
     });
     window.addEventListener('pagehide', closeEditor);
-    window.addEventListener('pageshow', () => {
+
+    function openPage(token) {
       closeEditor();
-      if (remembered()) openEditor();
+      const cached = remembered();
+      if (token) {
+        invite = token;
+        byId('unlockPanel').hidden = true;
+        byId('setupPanel').hidden = false;
+      } else if (token === '') {
+        status.textContent = '设置链接无效。已有口令可直接解锁。';
+      } else if (cached) {
+        openEditor();
+      }
+      document.querySelector('main').hidden = false;
+    }
+
+    // Static hosting cannot set frame-ancestors through a meta tag.
+    window.addEventListener('pageshow', () => {
+      if (window.self === window.top) openPage(initialInvite);
+      initialInvite = null;
+    });
+    window.addEventListener('hashchange', () => {
+      const token = takeInvite();
+      if (token !== null && window.self === window.top) openPage(token);
     });
 
     // On iOS the keyboard can cover part of the CSS viewport.
