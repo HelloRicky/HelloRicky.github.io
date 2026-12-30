@@ -9,6 +9,12 @@ const MAX_BODY = MAX_VALUE + 128;
 const NO_STORE = { "Cache-Control": "no-store", Vary: "Origin" };
 const CORS = { ...NO_STORE, "Access-Control-Allow-Origin": ORIGIN };
 
+function rateLimited(seconds) {
+  return new Response(null, { status: 429, headers: {
+    ...CORS, "Retry-After": String(seconds), "Access-Control-Expose-Headers": "Retry-After"
+  } });
+}
+
 function authorized(request, secret) {
   const token = request.headers.get("Authorization")?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
   if (!token || typeof secret !== "string" || !/^[0-9a-f]{64}$/.test(secret)) return false;
@@ -71,13 +77,17 @@ export default {
     if (method !== "GET" && method !== "PUT") {
       return new Response(null, { status: 405, headers: { ...CORS, Allow: "GET, PUT, OPTIONS" } });
     }
-    if (!authorized(request, env.AUTH_TOKEN)) return new Response(null, { status: 401, headers: CORS });
-
-    const input = method === "PUT" ? await readBody(request) : { status: 200, value: null };
-    if (input.status !== 200) return new Response(null, { status: input.status, headers: CORS });
     try {
+      // Count attempts before comparing credentials, including missing or incorrect tokens.
+      const key = request.headers.get("CF-Connecting-IP") || "unknown";
+      const { success } = await env.REQUEST_LIMITER.limit({ key });
+      if (!success) return rateLimited(60);
+      if (!authorized(request, env.AUTH_TOKEN)) return new Response(null, { status: 401, headers: CORS });
+
+      const input = method === "PUT" ? await readBody(request) : { status: 200, value: null };
+      if (input.status !== 200) return new Response(null, { status: input.status, headers: CORS });
       const { status, body } = await env.CLIPBOARD.getByName(KEY).access(input.value);
-      if (status === 429) return new Response(null, { status, headers: { ...CORS, "Retry-After": "1" } });
+      if (status === 429) return rateLimited(1);
       if (status === 200) return Response.json(body, { headers: CORS });
     } catch {
       // Never echo binding errors or request data.

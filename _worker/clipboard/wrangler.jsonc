@@ -5,6 +5,9 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": false },
+  "ratelimits": [
+    { "name": "REQUEST_LIMITER", "namespace_id": "84071369", "simple": { "limit": 60, "period": 60 } }
+  ],
   "kv_namespaces": [{ "binding": "NOTES" }],
   "durable_objects": {
     "bindings": [{ "name": "CLIPBOARD", "class_name": "Clipboard" }]

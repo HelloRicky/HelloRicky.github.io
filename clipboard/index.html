@@ -156,7 +156,7 @@
         </svg>
         Clipboard
       </h1>
-      <button id="lock" type="button" hidden aria-label="锁定并忘记私密码">
+      <button id="lock" type="button" hidden aria-label="锁定并清除本机登录状态">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
           <rect x="4" y="10" width="16" height="12" rx="3"/>
           <path d="M7 10V7a5 5 0 0 1 10 0v3"/>
@@ -165,8 +165,8 @@
       </button>
     </header>
     <section id="unlockPanel">
-      <p id="hint">输入私密码，在你的设备间传递文字。<br>此浏览器会记住私密码，请仅在可信设备上解锁。</p>
-      <input id="code" type="password" aria-label="私密码" aria-describedby="hint" placeholder="输入私密码" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+      <p id="hint">仅在可信设备上解锁。浏览器会记住登录状态。</p>
+      <input id="code" type="password" aria-label="口令" aria-describedby="hint" placeholder="输入口令" autocomplete="current-password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
       <button id="unlock" type="button" disabled>解锁</button>
     </section>
     <p id="status" role="status"></p>
@@ -191,7 +191,9 @@
   </main>
   <script type="module">
     const endpoint = 'https://rz-clipboard.ricky-zheng2.workers.dev/v1/note';
-    const storageKey = 'clipboard.code.v1';
+    const storageKey = 'clipboard.key.v2';
+    const legacyKey = 'clipboard.code.v1';
+    const salt = Uint8Array.from('d1d09325455fa69df3e7fbda9f0dfc80'.match(/../g), pair => parseInt(pair, 16));
     const maxBytes = 32768;
     const utf8 = new TextEncoder();
     const byId = id => document.getElementById(id);
@@ -212,13 +214,26 @@
     let tick;
     let copyFeedback;
 
+    function hex(buffer) {
+      return Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function deriveRoot(passphrase) {
+      const input = await crypto.subtle.importKey(
+        'raw', utf8.encode(passphrase), 'PBKDF2', false, ['deriveBits']
+      );
+      const bits = await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', hash: 'SHA-256', iterations: 600_000, salt }, input, 256
+      );
+      return hex(bits);
+    }
+
     // The server sees only the authentication digest and an encrypted payload.
-    async function deriveAccess(secret) {
-      const hash = prefix => crypto.subtle.digest('SHA-256', utf8.encode(prefix + secret));
-      const digest = new Uint8Array(await hash('clipboard-auth-v1:'));
-      const auth = Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('');
+    async function deriveAccess(rootHex) {
+      const hash = prefix => crypto.subtle.digest('SHA-256', utf8.encode(prefix + rootHex));
+      const auth = hex(await hash('clipboard-auth-v2:'));
       const key = await crypto.subtle.importKey(
-        'raw', await hash('clipboard-data-v1:'), 'AES-GCM', false, ['encrypt', 'decrypt']
+        'raw', await hash('clipboard-data-v2:'), 'AES-GCM', false, ['encrypt', 'decrypt']
       );
       return { auth, key };
     }
@@ -263,18 +278,24 @@
       return { value: data.value, until: { wall: start + ttl, elapsed: elapsed + ttl } };
     }
 
-    function remember(secret) {
+    function remember(rootHex) {
       try {
-        if (secret) localStorage.setItem(storageKey, secret);
+        if (rootHex) localStorage.setItem(storageKey, rootHex);
         else localStorage.removeItem(storageKey);
+        localStorage.removeItem(legacyKey);
       } catch {
-        status.textContent = secret ? '浏览器无法记住私密码。' : '请在浏览器设置中清除此站点的数据。';
+        status.textContent = rootHex ? '浏览器无法记住登录状态。' : '请在浏览器设置中清除此站点的数据。';
       }
     }
 
     function remembered() {
-      try { return localStorage.getItem(storageKey); }
-      catch { return null; }
+      try {
+        localStorage.removeItem(legacyKey);
+        const rootHex = localStorage.getItem(storageKey);
+        return /^[0-9a-f]{64}$/.test(rootHex || '') ? rootHex : null;
+      } catch {
+        return null;
+      }
     }
 
     function controls() {
@@ -351,9 +372,9 @@
       } catch (error) {
         if (pending !== controller) return;
         const messages = {
-          401: access ? '私密码已失效，请复制草稿后重新解锁。' : '私密码不正确，请重试。',
+          401: access ? '口令已失效，请复制草稿后重新解锁。' : '口令不正确，请重试。',
           413: '文字过长，请缩短至 32 KB 以内。',
-          429: '操作太频繁，请稍后重试。',
+          429: access ? '操作太频繁，请稍后重试。' : '尝试次数过多，请等一分钟再试。',
           503: '服务暂时不可用，请稍后重试。',
           invalid: '无法读取此内容，请重新打开。'
         };
@@ -370,9 +391,11 @@
     }
 
     function openEditor() {
-      const secret = code.value.trim() || remembered();
-      if (!/^[A-Za-z0-9_-]{32}$/.test(secret || '')) {
-        status.textContent = '请输入 32 位私密码。';
+      const passphrase = code.value.normalize('NFC').trim();
+      const cachedRoot = passphrase ? null : remembered();
+      const length = Array.from(passphrase).length;
+      if (!cachedRoot && (length < 8 || length > 128)) {
+        status.textContent = '请输入 8 至 128 个字符的口令。';
         return;
       }
       if (!crypto.subtle) {
@@ -380,13 +403,15 @@
         return;
       }
       run(async signal => {
-        const session = await deriveAccess(secret);
+        const rootHex = cachedRoot || await deriveRoot(passphrase);
+        if (signal.aborted) return;
+        const session = await deriveAccess(rootHex);
         const { value, until } = await request(session.auth, signal);
         const text = value === null ? '' : await decrypt(session.key, value);
         if (signal.aborted) return;
         access = session;
         code.value = '';
-        remember(secret);
+        remember(rootHex);
         note.value = text;
         if (text) {
           deadline = until;
